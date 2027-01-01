@@ -31,6 +31,20 @@ async function run() {
   assert.ok(await page.locator('.content .row').count() < 40)
   await page.locator('.now').click()
   await page.waitForSelector('.now-playing')
+  // Windows also counts offscreen no-drag boxes above a scrolled list.
+  const queue = page.locator('.now-playing .list')
+  await queue.evaluate(list => { list.scrollTop = 248 * 60 + 10 })
+  await page.waitForFunction(() => document.querySelector('.now-playing .virtual-spacer').offsetHeight > 0)
+  const blocked = await queue.evaluate(list => {
+    const bar = document.querySelector('.titlebar').getBoundingClientRect()
+    const right = document.querySelector('.window-controls').getBoundingClientRect().left
+    return [...list.querySelectorAll('*')].some(el => {
+      const rect = el.getBoundingClientRect()
+      return rect.left < right && rect.bottom > bar.top && rect.top < bar.bottom &&
+        getComputedStyle(el).getPropertyValue('-webkit-app-region') === 'no-drag'
+    })
+  })
+  assert.equal(blocked, false, 'scrolling the queue must leave the title bar draggable')
   // Playwright clicks bypass Windows non-client hit testing. Check the computed
   // regions as well: inherited drag on the oversized backdrop covered the title
   // bar, and drag siblings intercepted the visible return button in v0.1.0.

@@ -456,7 +456,12 @@ input[type='text']::placeholder {
 
 /* Electron 的原生命中区域不按 DOM 遮挡裁剪：扩大的模糊背景、兄弟元素
    继承 drag 会吞掉标题栏和收起按钮。播放详情内全部接收鼠标，拖窗用标题栏。 */
-.now-playing,
-.now-playing * {
+.now-playing {
   -webkit-app-region: no-drag;
+}
+
+/* 只用详情容器抵消下层拖动区。滚出视口的队列行和占位元素若继承
+   no-drag，Windows 仍会从标题栏中扣除它们覆盖的区域。 */
+.now-playing * {
+  -webkit-app-region: initial;
 }
