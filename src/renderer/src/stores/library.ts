@@ -93,14 +93,23 @@ export const useLibraryStore = defineStore('library', () => {
     return !!track && likes.value.some((item) => item.id === track.id)
   }
 
-  async function toggleLike(track: Track): Promise<void> {
-    const exists = likes.value.some((item) => item.id === track.id)
-    const next = exists
-      ? likes.value.filter((item) => item.id !== track.id)
-      : [{ ...track }, ...likes.value]
-    // 响应式代理不能直接过 IPC，先转普通对象
-    likes.value = await window.api.saveLikes(next.map((item) => ({ ...item })))
-    status.value = exists ? '已取消收藏' : '已喜欢'
+  // Serialize full-list IPC writes so each click uses the last confirmed likes.
+  let pendingLikeWrite: Promise<void> = Promise.resolve()
+
+  function toggleLike(track: Track): Promise<void> {
+    const clickedTrack = { ...track }
+    const operation = pendingLikeWrite.then(async () => {
+      const exists = likes.value.some((item) => item.id === clickedTrack.id)
+      const next = exists
+        ? likes.value.filter((item) => item.id !== clickedTrack.id)
+        : [clickedTrack, ...likes.value]
+      // 响应式代理不能直接过 IPC，先转普通对象
+      likes.value = await window.api.saveLikes(next.map((item) => ({ ...item })))
+      status.value = exists ? '已取消收藏' : '已喜欢'
+    })
+    // A failed write must not prevent later clicks from being processed.
+    pendingLikeWrite = operation.catch(() => {})
+    return operation
   }
 
   function playLikes(index = 0): void {
